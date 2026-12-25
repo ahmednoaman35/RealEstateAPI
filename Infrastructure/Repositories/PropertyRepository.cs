@@ -26,6 +26,13 @@ public class PropertyRepository : BaseRepository<Property>, IPropertyRepository
             .FirstOrDefaultAsync(p => p.Id == id);
     }
 
+    public async Task<Property?> GetByIdWithImagesAsync(Guid id)
+    {
+        return await _dbSet
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == id);
+    }
+
     public async Task<List<Property>> GetByOwnerIdAsync(Guid ownerId)
     {
         return await _context.Properties

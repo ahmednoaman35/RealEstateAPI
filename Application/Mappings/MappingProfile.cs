@@ -60,6 +60,7 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.Location, opt => opt.MapFrom(src => src.Property.Location))
             .ForMember(dest => dest.City, opt => opt.MapFrom(src => src.Property.City))
             .ForMember(dest => dest.State, opt => opt.MapFrom(src => src.Property.State))
+            .ForMember(dest => dest.ZipCode, opt => opt.MapFrom(src => src.Property.ZipCode))
             .ForMember(dest => dest.Address, opt => opt.MapFrom(src => src.Property.Address))
             .ForMember(dest => dest.PropertyType, opt => opt.MapFrom(src => src.Property.PropertyType))
             .ForMember(dest => dest.Status, opt => opt.MapFrom(src => src.Property.Status))

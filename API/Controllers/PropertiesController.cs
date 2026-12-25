@@ -114,6 +114,10 @@ public class PropertiesController : ControllerBase
                 new { id = result.Id },
                 ApiResponse<PropertyDto>.SuccessResponse(result, "Property created successfully"));
         }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse<object>.FailureResponse(ex.Message));
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error creating property");
@@ -125,7 +129,7 @@ public class PropertiesController : ControllerBase
     /// <summary>
     /// Update an existing property
     /// </summary>
-    [Authorize(Roles = "Boker")]
+    [Authorize(Roles = "Broker,Admin")]
     [HttpPut("{id}")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
@@ -149,6 +153,40 @@ public class PropertiesController : ControllerBase
             _logger.LogError(ex, "Error updating property {PropertyId}", id);
             return StatusCode(500, ApiResponse<object>.FailureResponse(
                 "An error occurred while updating the property"));
+        }
+    }
+
+    /// <summary>
+    /// Replace a property's images
+    /// </summary>
+    [Authorize(Roles = "Broker,Admin")]
+    [HttpPut("{id}/images")]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateImages(Guid id, [FromForm] UpdatePropertyImagesDto dto)
+    {
+        try
+        {
+            var success = await _propertyService.UpdateImagesAsync(id, dto, GetUserId());
+
+            if (!success)
+            {
+                return NotFound(ApiResponse<object>.FailureResponse(
+                    "Property not found or you don't have permission to update it"));
+            }
+
+            return Ok(ApiResponse<object>.SuccessResponse(null, "Property images updated successfully"));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse<object>.FailureResponse(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error updating images for property {PropertyId}", id);
+            return StatusCode(500, ApiResponse<object>.FailureResponse(
+                "An error occurred while updating the property images"));
         }
     }
 

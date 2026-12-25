@@ -21,6 +21,7 @@ public interface IPropertyService
     Task<PagedResponse<PropertyDto>> GetAllAsync(PropertyFilterDto filter);
     Task<PropertyDto> CreateAsync(CreatePropertyDto dto, Guid ownerId);
     Task<bool> UpdateAsync(Guid id, UpdatePropertyDto dto, Guid userId);
+    Task<bool> UpdateImagesAsync(Guid id, UpdatePropertyImagesDto dto, Guid userId);
     Task<bool> DeleteAsync(Guid id, Guid userId);
     Task<List<PropertyDto>> GetMyPropertiesAsync(Guid ownerId);
   

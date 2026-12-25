@@ -1,5 +1,6 @@
 using AutoMapper;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using RealEstateAPI.Application.DTOs.Common;
 using RealEstateAPI.Application.DTOs.Property;
@@ -94,63 +95,15 @@ public class PropertyService : IPropertyService
 
         property.Images = new List<PropertyImage>();
 
-        var allowedExtensions = new[] { ".jpg", ".jpeg", ".png" };
-        var allowedContentTypes = new[] { "image/jpeg", "image/png" };
-
-        int index = 0;
-
-        if (dto.Images != null && dto.Images.Any())
+        var imageUrls = await SaveImageFilesAsync(dto.Images);
+        for (var i = 0; i < imageUrls.Count; i++)
         {
-            foreach (var file in dto.Images)
+            property.Images.Add(new PropertyImage
             {
-                // basic validation
-                if (file == null || file.Length == 0)
-                    throw new Exception("Image is required");
-
-                if (file.Length > 10 * 1024 * 1024)
-                    throw new Exception("Image size must not exceed 10MB");
-
-                if (string.IsNullOrWhiteSpace(file.FileName))
-                    throw new Exception("Invalid file name");
-
-                // extension check
-                var extension = Path.GetExtension(file.FileName)
-                    .Trim()
-                    .ToLowerInvariant();
-
-                if (!allowedExtensions.Contains(extension))
-                    throw new Exception("Only JPG, JPEG, PNG allowed");
-
-                // content type check
-                if (!allowedContentTypes.Contains(file.ContentType.ToLower()))
-                    throw new Exception("Invalid image type");
-
-                // create folder
-                var uploadsFolder = Path.Combine(_webHostEnvironment.WebRootPath, "properties");
-
-                if (!Directory.Exists(uploadsFolder))
-                    Directory.CreateDirectory(uploadsFolder);
-
-                // unique file name
-                var fileName = $"{Guid.NewGuid()}{extension}";
-                var filePath = Path.Combine(uploadsFolder, fileName);
-
-                // save file
-                using (var stream = new FileStream(filePath, FileMode.Create))
-                {
-                    await file.CopyToAsync(stream);
-                }
-
-                // add image entity
-                property.Images.Add(new PropertyImage
-                {
-                    ImageUrl = $"/properties/{fileName}",
-                    DisplayOrder = index,
-                    IsPrimary = index == 0
-                });
-
-                index++;
-            }
+                ImageUrl = imageUrls[i],
+                DisplayOrder = i,
+                IsPrimary = i == 0
+            });
         }
 
         var createdProperty = await _propertyRepository.AddAsync(property);
@@ -185,6 +138,11 @@ public class PropertyService : IPropertyService
             if (dto.Price.HasValue) property.Price = dto.Price.Value;
             if (dto.Location != null) property.Location = dto.Location;
             if (dto.City != null) property.City = dto.City;
+            if (dto.State != null) property.State = dto.State;
+            if (dto.ZipCode != null) property.ZipCode = dto.ZipCode;
+            if (dto.Address != null) property.Address = dto.Address;
+            if (dto.PropertyType.HasValue) property.PropertyType = dto.PropertyType.Value;
+            if (dto.YearBuilt.HasValue) property.YearBuilt = dto.YearBuilt.Value;
             if (dto.Status.HasValue) property.Status = dto.Status.Value;
             if (dto.Bedrooms.HasValue) property.Bedrooms = dto.Bedrooms.Value;
             if (dto.Bathrooms.HasValue) property.Bathrooms = dto.Bathrooms.Value;
@@ -205,6 +163,88 @@ public class PropertyService : IPropertyService
             _logger.LogError(ex, "Error updating property: {PropertyId}", id);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Replace a property's images: keep the listed ones, soft delete the rest, append the new files.
+    /// </summary>
+    public async Task<bool> UpdateImagesAsync(Guid id, UpdatePropertyImagesDto dto, Guid userId)
+    {
+        var property = await _propertyRepository.GetByIdWithImagesAsync(id);
+
+        if (property == null || property.OwnerId != userId)
+        {
+            _logger.LogWarning("Image update rejected for property: {PropertyId} by user: {UserId}", id, userId);
+            return false;
+        }
+
+        var keep = dto.KeepImages ?? new List<string>();
+        var kept = property.Images
+            .Where(i => keep.Contains(i.ImageUrl))
+            .OrderBy(i => keep.IndexOf(i.ImageUrl))
+            .ToList();
+
+        if (kept.Count == 0 && (dto.Images == null || dto.Images.Count == 0))
+            throw new ArgumentException("At least one image is required");
+
+        var newUrls = await SaveImageFilesAsync(dto.Images);
+
+        foreach (var removed in property.Images.Except(kept))
+            removed.IsDeleted = true;
+
+        // The Id is left empty so that EF inserts these rows
+        var images = kept.Concat(newUrls.Select(url => new PropertyImage { ImageUrl = url })).ToList();
+        for (var i = 0; i < images.Count; i++)
+        {
+            images[i].DisplayOrder = i;
+            images[i].IsPrimary = i == 0;
+            if (i >= kept.Count) property.Images.Add(images[i]);
+        }
+
+        await _propertyRepository.UpdateAsync(property);
+
+        _logger.LogInformation("Property images updated successfully: {PropertyId}", id);
+        return true;
+    }
+
+    /// <summary>
+    /// Validate all files, then store them and return their public paths.
+    /// </summary>
+    private async Task<List<string>> SaveImageFilesAsync(List<IFormFile>? files)
+    {
+        var urls = new List<string>();
+        if (files == null || files.Count == 0) return urls;
+
+        var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+        var allowedContentTypes = new[] { "image/jpeg", "image/png", "image/webp" };
+
+        foreach (var file in files)
+        {
+            if (file == null || file.Length == 0)
+                throw new ArgumentException("Image is required");
+
+            if (file.Length > 10 * 1024 * 1024)
+                throw new ArgumentException("Image size must not exceed 10MB");
+
+            if (!allowedExtensions.Contains(Path.GetExtension(file.FileName).ToLowerInvariant())
+                || !allowedContentTypes.Contains(file.ContentType?.ToLowerInvariant()))
+                throw new ArgumentException("Only JPG, PNG and WebP images are allowed");
+        }
+
+        var uploadsFolder = Path.Combine(_webHostEnvironment.WebRootPath, "properties");
+        Directory.CreateDirectory(uploadsFolder);
+
+        foreach (var file in files)
+        {
+            var fileName = $"{Guid.NewGuid()}{Path.GetExtension(file.FileName).ToLowerInvariant()}";
+
+            using var stream = new FileStream(Path.Combine(uploadsFolder, fileName), FileMode.Create);
+            await file.CopyToAsync(stream);
+
+            urls.Add($"/properties/{fileName}");
+        }
+
+        return urls;
     }
 
     public async Task<bool> DeleteAsync(Guid id, Guid userId)
