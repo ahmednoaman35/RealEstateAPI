@@ -4,7 +4,7 @@ using RealEstateAPI.Application.DTOs.Common;
 using RealEstateAPI.Application.DTOs.Property;
 using RealEstateAPI.Application.Interfaces;
 using RealEstateAPI.Domain.Entities;
-using RealEstateAPI.Domain.Interfaces;
+using RealEstateAPI.Infrastructure.Repositories.Interfaces;
 
 namespace RealEstateAPI.Application.Services;
 
@@ -13,12 +13,12 @@ namespace RealEstateAPI.Application.Services;
 /// </summary>
 public class FavoriteService : IFavoriteService
 {
-    private readonly IBaseRepository<Favorite> _favoriteRepository;
+    private readonly IFavoriteRepository _favoriteRepository;
     private readonly IMapper _mapper;
     private readonly ILogger<FavoriteService> _logger;
 
     public FavoriteService(
-        IBaseRepository<Favorite> favoriteRepository,
+        IFavoriteRepository favoriteRepository,
         IMapper mapper,
         ILogger<FavoriteService> logger)
     {
@@ -41,14 +41,16 @@ public class FavoriteService : IFavoriteService
                 return false;
             }
 
-            var favorite = new Favorite
+            // A removed favorite keeps its row, and only one row per user and property is allowed
+            if (!await _favoriteRepository.RestoreAsync(propertyId, userId))
             {
-                PropertyId = propertyId,
-                UserId = userId
-            };
+                await _favoriteRepository.AddAsync(new Favorite
+                {
+                    PropertyId = propertyId,
+                    UserId = userId
+                });
+            }
 
-            await _favoriteRepository.AddAsync(favorite);
-            
             _logger.LogInformation("Property added to favorites: {PropertyId} for user: {UserId}", propertyId, userId);
             return true;
         }
@@ -90,22 +92,21 @@ public class FavoriteService : IFavoriteService
     {
         try
         {
-            var allFavorites = await _favoriteRepository.FindAsync(f => f.UserId == userId && !f.IsDeleted);
-            var favorites = allFavorites
-                .OrderByDescending(f => f.CreatedAt)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToList();
+            var (properties, total) = await _favoriteRepository.GetPropertiesPageAsync(userId, pageNumber, pageSize);
 
-            var propertyDtos = _mapper.Map<List<PropertyDto>>(favorites);
-            
-            return new PagedResponse<PropertyDto>(propertyDtos, pageNumber, pageSize, allFavorites.Count());
+            return new PagedResponse<PropertyDto>(
+                _mapper.Map<List<PropertyDto>>(properties), pageNumber, pageSize, total);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving favorites for user: {UserId}", userId);
             throw;
         }
+    }
+
+    public Task<List<Guid>> GetFavoriteIdsAsync(Guid userId)
+    {
+        return _favoriteRepository.GetPropertyIdsAsync(userId);
     }
 
     public async Task<bool> IsFavoriteAsync(Guid propertyId, Guid userId)

@@ -42,6 +42,7 @@ public interface IFavoriteService
     Task<bool> AddToFavoritesAsync(Guid propertyId, Guid userId);
     Task<bool> RemoveFromFavoritesAsync(Guid propertyId, Guid userId);
     Task<PagedResponse<PropertyDto>> GetUserFavoritesAsync(Guid userId, int pageNumber, int pageSize);
+    Task<List<Guid>> GetFavoriteIdsAsync(Guid userId);
     Task<bool> IsFavoriteAsync(Guid propertyId, Guid userId);
 }
 

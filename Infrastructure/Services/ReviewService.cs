@@ -14,13 +14,13 @@ namespace RealEstateAPI.Application.Services;
 /// </summary>
 public class ReviewService : IReviewService
 {
-    private readonly IBaseRepository<Review> _reviewRepository;
+    private readonly IReviewRepository _reviewRepository;
     private readonly IPropertyRepository _propertyRepository;
     private readonly IMapper _mapper;
     private readonly ILogger<ReviewService> _logger;
 
     public ReviewService(
-        IBaseRepository<Review> reviewRepository,
+        IReviewRepository reviewRepository,
         IPropertyRepository propertyRepository,
         IMapper mapper,
         ILogger<ReviewService> logger)
@@ -49,16 +49,10 @@ public class ReviewService : IReviewService
     {
         try
         {
-            var allReviews = await _reviewRepository.FindAsync(r => r.PropertyId == propertyId && !r.IsDeleted);
-            var reviews = allReviews
-                .OrderByDescending(r => r.CreatedAt)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToList();
+            var (reviews, total) = await _reviewRepository.GetPageByPropertyAsync(propertyId, pageNumber, pageSize);
 
-            var reviewDtos = _mapper.Map<List<ReviewDto>>(reviews);
-            
-            return new PagedResponse<ReviewDto>(reviewDtos, pageNumber, pageSize, allReviews.Count());
+            return new PagedResponse<ReviewDto>(
+                _mapper.Map<List<ReviewDto>>(reviews), pageNumber, pageSize, total);
         }
         catch (Exception ex)
         {

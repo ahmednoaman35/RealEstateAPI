@@ -54,6 +54,27 @@ public class FavoritesController : ControllerBase
     }
 
     /// <summary>
+    /// Get the ids of all the user's favorite properties
+    /// </summary>
+    [HttpGet("ids")]
+    [ProducesResponseType(typeof(ApiResponse<List<Guid>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetFavoriteIds()
+    {
+        try
+        {
+            var result = await _favoriteService.GetFavoriteIdsAsync(GetUserId());
+
+            return Ok(ApiResponse<List<Guid>>.SuccessResponse(result, "Favorites retrieved successfully"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving favorite ids");
+            return StatusCode(500, ApiResponse<object>.FailureResponse(
+                "An error occurred while retrieving favorites"));
+        }
+    }
+
+    /// <summary>
     /// Add property to favorites
     /// </summary>
     [HttpPost("{propertyId}")]
