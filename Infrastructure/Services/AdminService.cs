@@ -74,6 +74,7 @@ namespace RealEstateAPI.Infrastructure.Services
                 FirstName = dto.FirstName,
                 LastName = dto.LastName,
                 Email = dto.Email,
+                PhoneNumber = dto.PhoneNumber ?? string.Empty,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
                 Role = UserRole.Broker,
                 IsActive = true

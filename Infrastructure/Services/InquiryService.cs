@@ -7,6 +7,7 @@ using RealEstateAPI.Domain.Entities;
 using RealEstateAPI.Domain.Interfaces;
 using RealEstateAPI.Infrastructure.Repositories;
 using RealEstateAPI.Infrastructure.Repositories.Interfaces;
+using RealEstateAPI.Services;
 
 namespace RealEstateAPI.Application.Services;
 
@@ -17,26 +18,40 @@ public class InquiryService : IInquiryService
 {
     private readonly IInquiryRepository _inquiryRepository;
     private readonly IMapper _mapper;
+    private readonly IWhatsAppService _whatsAppService;
     private readonly ILogger<InquiryService> _logger;
 
     public InquiryService(
-
-         IInquiryRepository inquiryRepository,
-
-    IMapper mapper,
+        IInquiryRepository inquiryRepository,
+        IMapper mapper,
+        IWhatsAppService whatsAppService,
         ILogger<InquiryService> logger)
     {
         _inquiryRepository = inquiryRepository;
         _mapper = mapper;
+        _whatsAppService = whatsAppService;
         _logger = logger;
     }
 
-    public async Task<InquiryDto?> GetByIdAsync(Guid id)
+    public async Task<InquiryDto?> GetByIdAsync(Guid id, Guid userId, bool isAdmin)
     {
         try
         {
-            var inquiry = await _inquiryRepository.GetByIdAsync(id);
-            return inquiry == null ? null : _mapper.Map<InquiryDto>(inquiry);
+            var inquiry = await _inquiryRepository.GetByIdWithDetailsAsync(id);
+            if (inquiry == null)
+            {
+                return null;
+            }
+
+            var isReceiver = isAdmin || inquiry.Property.OwnerId == userId;
+            if (!isReceiver && inquiry.UserId != userId)
+            {
+                _logger.LogWarning("Unauthorized read attempt for inquiry: {InquiryId} by user: {UserId}",
+                    id, userId);
+                return null;
+            }
+
+            return isReceiver ? ToReceivedDto(inquiry) : _mapper.Map<InquiryDto>(inquiry);
         }
         catch (Exception ex)
         {
@@ -49,16 +64,11 @@ public class InquiryService : IInquiryService
     {
         try
         {
-            var allInquiries = await _inquiryRepository.FindAsync(i => i.UserId == userId && !i.IsDeleted);
-            var inquiries = allInquiries
-                .OrderByDescending(i => i.CreatedAt)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToList();
+            var (items, total) = await _inquiryRepository.GetPageWithDetailsAsync(
+                i => i.UserId == userId, pageNumber, pageSize);
 
-            var inquiryDtos = _mapper.Map<List<InquiryDto>>(inquiries);
-            
-            return new PagedResponse<InquiryDto>(inquiryDtos, pageNumber, pageSize, allInquiries.Count());
+            return new PagedResponse<InquiryDto>(
+                _mapper.Map<List<InquiryDto>>(items), pageNumber, pageSize, total);
         }
         catch (Exception ex)
         {
@@ -67,20 +77,31 @@ public class InquiryService : IInquiryService
         }
     }
 
+    public async Task<PagedResponse<InquiryDto>> GetReceivedInquiriesAsync(Guid ownerId, int pageNumber, int pageSize)
+    {
+        try
+        {
+            var (items, total) = await _inquiryRepository.GetPageWithDetailsAsync(
+                i => i.Property.OwnerId == ownerId, pageNumber, pageSize);
+
+            return new PagedResponse<InquiryDto>(
+                items.Select(ToReceivedDto).ToList(), pageNumber, pageSize, total);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving inquiries received by user: {UserId}", ownerId);
+            throw;
+        }
+    }
+
     public async Task<PagedResponse<InquiryDto>> GetAllInquiriesAsync(int pageNumber, int pageSize)
     {
         try
         {
-            var allInquiries = await _inquiryRepository.FindAsync(i => !i.IsDeleted);
-            var inquiries = allInquiries
-                .OrderByDescending(i => i.CreatedAt)
-                .Skip((pageNumber - 1) * pageSize)
-                .Take(pageSize)
-                .ToList();
+            var (items, total) = await _inquiryRepository.GetPageWithDetailsAsync(null, pageNumber, pageSize);
 
-            var inquiryDtos = _mapper.Map<List<InquiryDto>>(inquiries);
-            
-            return new PagedResponse<InquiryDto>(inquiryDtos, pageNumber, pageSize, allInquiries.Count());
+            return new PagedResponse<InquiryDto>(
+                items.Select(ToReceivedDto).ToList(), pageNumber, pageSize, total);
         }
         catch (Exception ex)
         {
@@ -89,26 +110,14 @@ public class InquiryService : IInquiryService
         }
     }
 
-    //public async Task<InquiryDto> CreateAsync(CreateInquiryDto dto, Guid userId)
-    //{
-    //    try
-    //    {
-    //        var inquiry = _mapper.Map<Inquiry>(dto);
-    //        inquiry.UserId = userId;
-
-    //        var createdInquiry = await _inquiryRepository.AddAsync(inquiry);
-
-    //        _logger.LogInformation("Inquiry created for property: {PropertyId} by user: {UserId}", 
-    //            dto.PropertyId, userId);
-
-    //        return _mapper.Map<InquiryDto>(createdInquiry);
-    //    }
-    //    catch (Exception ex)
-    //    {
-    //        _logger.LogError(ex, "Error creating inquiry");
-    //        throw;
-    //    }
-    //}
+    private InquiryDto ToReceivedDto(Inquiry inquiry)
+    {
+        var dto = _mapper.Map<InquiryDto>(inquiry);
+        dto.ReplyWhatsAppUrl = _whatsAppService.GenerateLink(
+            inquiry.ContactPhone,
+            $"ŸÖÿ±ÿ≠ÿ®ÿßŸã {inquiry.User.FirstName}ÿå ÿ®ÿÆÿµŸàÿµ ÿßÿ≥ÿ™ŸÅÿ≥ÿßÿ±ŸÉ ÿπŸÜ ÿßŸÑÿπŸÇÿßÿ±: {inquiry.Property.Title}");
+        return dto;
+    }
 
     public async Task<InquiryDto> CreateAsync(CreateInquiryDto dto, Guid userId)
     {
@@ -119,28 +128,19 @@ public class InquiryService : IInquiryService
 
             var createdInquiry = await _inquiryRepository.AddAsync(inquiry);
 
-            //  Õ„Ì· »Ì«‰«  «·⁄ﬁ«— Ê«·„«·ﬂ
-            var inquiryWithDetails =
-                await _inquiryRepository.GetByIdWithDetailsAsync(createdInquiry.Id);
-
-            var inquiryDto = _mapper.Map<InquiryDto>(inquiryWithDetails);
-
-            // —ﬁ„ «·Ê« ”«» «·Œ«’ »’«Õ» «·⁄ﬁ«—
-            var phone = inquiryWithDetails.Property.Owner.PhoneNumber
-                .Replace("+", "")
-                .Replace(" ", "");
-
-            var message = Uri.EscapeDataString(
-                $"«·”·«„ ⁄·Ìﬂ„° √‰« „Â „ »«·⁄ﬁ«—: {inquiryWithDetails.Property.Title}"
-            );
-
-            inquiryDto.WhatsAppUrl =
-                $"https://wa.me/{phone}?text={message}";
-
             _logger.LogInformation(
                 "Inquiry created for property: {PropertyId} by user: {UserId}",
                 dto.PropertyId,
                 userId);
+
+            // Reload with the property, its owner and the sender
+            var details = await _inquiryRepository.GetByIdWithDetailsAsync(createdInquiry.Id)
+                ?? throw new InvalidOperationException($"Inquiry {createdInquiry.Id} was not found after saving");
+
+            var inquiryDto = _mapper.Map<InquiryDto>(details);
+            inquiryDto.WhatsAppUrl = _whatsAppService.GenerateLink(
+                _whatsAppService.GetContactNumber(details.Property.Owner),
+                $"ŸÖÿ±ÿ≠ÿ®ÿßŸãÿå ÿ£ÿ±ÿ≥ŸÑÿ™ ŸÑŸÉ ÿ∑ŸÑÿ® ÿ™ŸàÿßÿµŸÑ ÿ®ÿÆÿµŸàÿµ ÿßŸÑÿπŸÇÿßÿ±: {details.Property.Title}") ?? string.Empty;
 
             return inquiryDto;
         }

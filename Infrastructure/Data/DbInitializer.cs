@@ -34,7 +34,7 @@ public static class DbInitializer
                 LastName = "User",
                 Email = "admin@realestate.com",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword),
-                PhoneNumber = "+1234567890",
+                PhoneNumber = string.Empty,
                 Role = UserRole.Admin,
                 IsActive = true
             };

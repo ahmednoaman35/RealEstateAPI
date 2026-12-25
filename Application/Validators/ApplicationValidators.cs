@@ -1,4 +1,5 @@
 using FluentValidation;
+using RealEstateAPI.Application.DTOs.admin;
 using RealEstateAPI.Application.DTOs.Auth;
 using RealEstateAPI.Application.DTOs.Property;
 using RealEstateAPI.Application.DTOs.Review;
@@ -35,6 +36,17 @@ public class RegisterRequestValidator : AbstractValidator<RegisterRequestDto>
             .NotEmpty().WithMessage("Phone number is required")
             .Matches(@"^(\+20|0)?1[0125][0-9]{8}$")
             .WithMessage("Invalid Egyptian phone number format");
+    }
+}
+
+public class CreateBrokerValidator : AbstractValidator<CreateBrokerDto>
+{
+    public CreateBrokerValidator()
+    {
+        RuleFor(x => x.PhoneNumber)
+            .Matches(@"^(\+20|0)?1[0125][0-9]{8}$")
+            .When(x => !string.IsNullOrEmpty(x.PhoneNumber))
+            .WithMessage("رقم الموبايل غير صالح");
     }
 }
 

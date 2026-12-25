@@ -47,7 +47,11 @@ public interface IFavoriteService
 
 public interface IInquiryService
 {
-    Task<InquiryDto?> GetByIdAsync(Guid id);
+    /// <summary>
+    /// Returns null unless the user sent the inquiry, owns its property or is an admin
+    /// </summary>
+    Task<InquiryDto?> GetByIdAsync(Guid id, Guid userId, bool isAdmin);
+    Task<PagedResponse<InquiryDto>> GetReceivedInquiriesAsync(Guid ownerId, int pageNumber, int pageSize);
     Task<PagedResponse<InquiryDto>> GetUserInquiriesAsync(Guid userId, int pageNumber, int pageSize);
     Task<PagedResponse<InquiryDto>> GetAllInquiriesAsync(int pageNumber, int pageSize);
     Task<InquiryDto> CreateAsync(CreateInquiryDto dto, Guid userId);

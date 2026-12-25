@@ -1,9 +1,13 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using RealEstateAPI.Application.DTOs.Common;
+using RealEstateAPI.Application.DTOs.WhatsApp;
 using RealEstateAPI.Infrastructure.Data;
 using RealEstateAPI.Services;
 using System;
+using System.Security.Claims;
 
 namespace RealEstateAPI.API.Controllers
 {
@@ -28,7 +32,7 @@ namespace RealEstateAPI.API.Controllers
                 .Include(p => p.Owner)  // ✅ Owner مش User
                 .FirstOrDefaultAsync(p => p.Id == propertyId);
 
-            if (property == null)
+            if (property?.Owner == null)
                 return NotFound(new { message = "العقار مش موجود" });
 
             var owner = property.Owner;  // ✅ Owner مش User
@@ -36,11 +40,9 @@ namespace RealEstateAPI.API.Controllers
             if (!owner.EnableWhatsApp)
                 return BadRequest(new { message = "الوسيط مش بيقبل تواصل عبر واتساب" });
 
-            var number = !string.IsNullOrEmpty(owner.WhatsAppNumber)
-                ? owner.WhatsAppNumber
-                : owner.PhoneNumber;
+            var number = _whatsAppService.GetContactNumber(owner);
 
-            if (string.IsNullOrEmpty(number))
+            if (number == null)
                 return BadRequest(new { message = "مفيش رقم متاح للتواصل" });
 
             var message = $"مرحباً {owner.FirstName}،\n" +
@@ -68,15 +70,76 @@ namespace RealEstateAPI.API.Controllers
                 if (!user.EnableWhatsApp)
                     return BadRequest(new { message = "المستخدم مش بيقبل تواصل عبر واتساب" });
 
-                var number = !string.IsNullOrEmpty(user.WhatsAppNumber)
-                    ? user.WhatsAppNumber
-                    : user.PhoneNumber;
+                var number = _whatsAppService.GetContactNumber(user);
+
+                if (number == null)
+                    return BadRequest(new { message = "مفيش رقم متاح للتواصل" });
 
                 var defaultMessage = message ?? $"مرحباً {user.FirstName}، أريد الاستفسار عن عقاراتك";
                 var link = _whatsAppService.GenerateLink(number, defaultMessage);
 
                 return Ok(new { link });
             }
+
+        /// <summary>
+        /// إعدادات واتساب للمستخدم الحالي
+        /// </summary>
+        [HttpGet("settings")]
+        [Authorize]
+        public async Task<IActionResult> GetSettings()
+        {
+            var user = await GetCurrentUserAsync();
+            if (user == null)
+                return NotFound(ApiResponse<object>.FailureResponse("المستخدم مش موجود"));
+
+            return Ok(ApiResponse<WhatsAppSettingsDto>.SuccessResponse(ToSettings(user), "OK"));
+        }
+
+        /// <summary>
+        /// تعديل رقم واتساب وتشغيله أو إيقافه للمستخدم الحالي
+        /// </summary>
+        [HttpPut("settings")]
+        [Authorize]
+        public async Task<IActionResult> UpdateSettings([FromBody] UpdateWhatsAppSettingsDto dto)
+        {
+            var user = await GetCurrentUserAsync();
+            if (user == null)
+                return NotFound(ApiResponse<object>.FailureResponse("المستخدم مش موجود"));
+
+            string? number = null;
+            if (!string.IsNullOrWhiteSpace(dto.WhatsAppNumber))
+            {
+                number = _whatsAppService.NormalizeNumber(dto.WhatsAppNumber);
+                if (number == null)
+                    return BadRequest(ApiResponse<object>.FailureResponse(
+                        "رقم واتساب غير صالح. اكتبه مثل 01012345678 أو برمز الدولة"));
+            }
+
+            user.WhatsAppNumber = number == null ? null : "+" + number;
+            user.EnableWhatsApp = dto.EnableWhatsApp;
+            user.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            return Ok(ApiResponse<WhatsAppSettingsDto>.SuccessResponse(ToSettings(user), "تم الحفظ"));
+        }
+
+        private async Task<User?> GetCurrentUserAsync()
+        {
+            return Guid.TryParse(base.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+                ? await _context.Users.FirstOrDefaultAsync(u => u.Id == id)
+                : null;
+        }
+
+        private WhatsAppSettingsDto ToSettings(User user)
+        {
+            var active = _whatsAppService.GetContactNumber(user);
+            return new WhatsAppSettingsDto
+            {
+                WhatsAppNumber = user.WhatsAppNumber,
+                EnableWhatsApp = user.EnableWhatsApp,
+                ActiveNumber = active == null ? null : "+" + active
+            };
+        }
         }
     }
 

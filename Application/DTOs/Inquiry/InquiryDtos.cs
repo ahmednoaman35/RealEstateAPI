@@ -19,7 +19,15 @@ public class InquiryDto
     public DateTime CreatedAt { get; set; }
 
 
+    /// <summary>
+    /// Link for the sender to reach the owner; set when the inquiry is created, empty if unavailable
+    /// </summary>
     public string WhatsAppUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Link for the owner or admin to reply to the sender; null if the phone is not a valid number
+    /// </summary>
+    public string? ReplyWhatsAppUrl { get; set; }
 }
 
 public class CreateInquiryDto

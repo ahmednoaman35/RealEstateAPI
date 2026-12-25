@@ -36,7 +36,7 @@ public class InquiriesController : ControllerBase
     }
 
     /// <summary>
-    /// Get inquiry by ID
+    /// Get inquiry by ID (its sender, the property's owner or an admin)
     /// </summary>
     [HttpGet("{id}")]
     [ProducesResponseType(typeof(ApiResponse<InquiryDto>), StatusCodes.Status200OK)]
@@ -45,7 +45,7 @@ public class InquiriesController : ControllerBase
     {
         try
         {
-            var result = await _inquiryService.GetByIdAsync(id);
+            var result = await _inquiryService.GetByIdAsync(id, GetUserId(), IsAdmin());
 
             if (result == null)
             {
@@ -83,6 +83,30 @@ public class InquiriesController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving user inquiries");
+            return StatusCode(500, ApiResponse<object>.FailureResponse(
+                "An error occurred while retrieving inquiries"));
+        }
+    }
+
+    /// <summary>
+    /// Get inquiries received on the current user's properties
+    /// </summary>
+    [HttpGet("received")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResponse<InquiryDto>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetReceived(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        try
+        {
+            var result = await _inquiryService.GetReceivedInquiriesAsync(GetUserId(), pageNumber, pageSize);
+
+            return Ok(ApiResponse<PagedResponse<InquiryDto>>.SuccessResponse(
+                result, "Inquiries retrieved successfully"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving received inquiries");
             return StatusCode(500, ApiResponse<object>.FailureResponse(
                 "An error occurred while retrieving inquiries"));
         }
