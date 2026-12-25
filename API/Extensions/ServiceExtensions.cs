@@ -47,7 +47,7 @@ public static class ServiceExtensions
         IConfiguration configuration)
     {
         var key = Encoding.UTF8.GetBytes(configuration["Jwt:Key"] 
-            ?? throw new InvalidOperationException("JWT Key not configured"));
+            ?? throw new InvalidOperationException("Jwt:Key is not configured. Set it with user-secrets (development) or the Jwt__Key environment variable."));
 
         services.AddAuthentication(options =>
         {
@@ -105,7 +105,7 @@ public static class ServiceExtensions
     /// </summary>
     public static IServiceCollection AddAutoMapperConfiguration(this IServiceCollection services)
     {
-        services.AddAutoMapper(typeof(MappingProfile));
+        services.AddAutoMapper(cfg => cfg.AddProfile<MappingProfile>());
         return services;
     }
 

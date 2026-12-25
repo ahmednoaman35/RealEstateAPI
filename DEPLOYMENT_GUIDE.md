@@ -39,13 +39,14 @@
 
 ### appsettings.Production.json
 
+Do not put the JWT key in this file. Set it with the `Jwt__Key` environment variable (long random value, at least 32 bytes).
+
 ```json
 {
   "ConnectionStrings": {
     "DefaultConnection": "Server=prod-server;Database=RealEstateDB;User Id=dbuser;Password=<strong-password>;TrustServerCertificate=False;Encrypt=True"
   },
   "Jwt": {
-    "Key": "<generate-a-very-strong-secret-key-at-least-64-characters>",
     "Issuer": "RealEstateAPI-Production",
     "Audience": "RealEstateAPIUsers-Production"
   },
@@ -273,7 +274,7 @@ using (var scope = app.Services.CreateScope())
         // Optionally seed data
         if (app.Environment.IsDevelopment())
         {
-            await DbInitializer.SeedAsync(context);
+            await DbInitializer.SeedAsync(context, app.Configuration["SeedAdmin:Password"]);
         }
     }
     catch (Exception ex)

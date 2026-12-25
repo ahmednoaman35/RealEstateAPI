@@ -10,9 +10,10 @@ namespace RealEstateAPI.Infrastructure.Data;
 public static class DbInitializer
 {
     /// <summary>
-    /// Seed initial data for development/testing
+    /// Apply migrations and create the admin account if it does not exist.
+    /// The password is only used on creation; it never changes an existing account.
     /// </summary>
-    public static async Task SeedAsync(ApplicationDbContext context)
+    public static async Task SeedAsync(ApplicationDbContext context, string? adminPassword)
     {
         await context.Database.MigrateAsync();
 
@@ -21,13 +22,18 @@ public static class DbInitializer
 
         if (!adminExists)
         {
+            if (string.IsNullOrWhiteSpace(adminPassword))
+                throw new InvalidOperationException(
+                    "No admin account exists and SeedAdmin:Password is not configured. " +
+                    "Set it with user-secrets (development) or the SeedAdmin__Password environment variable.");
+
             var adminUser = new User
             {
                 Id = Guid.NewGuid(),
                 FirstName = "Admin",
                 LastName = "User",
                 Email = "admin@realestate.com",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123"),
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword),
                 PhoneNumber = "+1234567890",
                 Role = UserRole.Admin,
                 IsActive = true

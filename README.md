@@ -110,16 +110,13 @@ Edit `API/appsettings.json`:
 
 3. **Update JWT Configuration**
 
-Edit `API/appsettings.json`:
-```json
-{
-  "Jwt": {
-    "Key": "YourSuperSecretKeyThatIsAtLeast32CharactersLong!",
-    "Issuer": "RealEstateAPI",
-    "Audience": "RealEstateAPIUsers"
-  }
-}
+Keep the signing key out of `appsettings.json`. Use a long random value (at least 32 bytes):
+```bash
+cd API
+dotnet user-secrets set "Jwt:Key" "<long random value>"
+dotnet user-secrets set "SeedAdmin:Password" "<strong password>"
 ```
+In production, set the `Jwt__Key` and `SeedAdmin__Password` environment variables instead.
 
 4. **Restore NuGet Packages**
 ```bash
@@ -163,6 +160,7 @@ GET    /api/properties             - Get all properties (with filtering)
 GET    /api/properties/{id}        - Get property by ID
 POST   /api/properties             - Create property (Authenticated)
 PUT    /api/properties/{id}        - Update property (Owner only)
+PUT    /api/properties/{id}/images - Replace images, multipart: KeepImages, Images (Owner only)
 DELETE /api/properties/{id}        - Delete property (Owner only)
 ```
 

@@ -155,7 +155,9 @@ RealEstateAPI/
 
 **Admin User:**
 - Email: admin@realestate.com
-- Password: Admin@123
+- Password: the value of `SeedAdmin:Password`, used once when the account is first created. Set it before the first run:
+  - Development (from the `API` folder): `dotnet user-secrets set "SeedAdmin:Password" "<strong password>"`
+  - Production: the `SeedAdmin__Password` environment variable
 
 **Regular User:**
 - Email: john@example.com
